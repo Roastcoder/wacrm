@@ -221,6 +221,48 @@ export function evaluateConditionPredicate(args: {
 
 type AdminClient = ReturnType<typeof supabaseAdmin>;
 
+const WAITING_DAYS = 7;
+
+/**
+ * Handoffs of the last week that nobody has replied to yet, as the node keys
+ * the runs ended on. New runs get them as `vars.waiting`, so a flow can answer
+ * "we will contact you" instead of asking the same questions again.
+ * Null when a person has the conversation and no flow may start.
+ */
+async function loadWaiting(
+  db: AdminClient,
+  input: DispatchInboundInput,
+): Promise<string | null> {
+  const { data: conversation } = await db
+    .from("conversations")
+    .select("assigned_agent_id, last_reply_at")
+    .eq("id", input.conversationId)
+    .eq("account_id", input.accountId)
+    .maybeSingle();
+  if (!conversation?.assigned_agent_id) return "";
+
+  const { data } = await db
+    .from("flow_runs")
+    .select("current_node_key, ended_at")
+    .eq("account_id", input.accountId)
+    .eq("contact_id", input.contactId)
+    .eq("status", "handed_off")
+    .eq("end_reason", "handoff_node")
+    .order("ended_at", { ascending: false })
+    .limit(20);
+  const repliedAt = Date.parse(conversation.last_reply_at ?? "") || 0;
+  const unanswered = (
+    (data ?? []) as { current_node_key: string | null; ended_at: string }[]
+  ).filter((run) => Date.parse(run.ended_at) > repliedAt);
+  if (unanswered.length === 0) return null;
+
+  const since = Date.now() - WAITING_DAYS * 86_400_000;
+  return unanswered
+    .filter((run) => Date.parse(run.ended_at) > since)
+    .map((run) => run.current_node_key)
+    .join(",");
+}
+
 async function loadActiveRunForContact(
   db: AdminClient,
   accountId: string,
@@ -1041,14 +1083,10 @@ export async function dispatchInboundToFlows(
       ownedRunId = null;
     }
 
-    // A person has this conversation: no bot starts until it is unassigned. Same rule as the AI auto-reply.
-    const { data: conversation } = await db
-      .from("conversations")
-      .select("assigned_agent_id")
-      .eq("id", input.conversationId)
-      .eq("account_id", input.accountId)
-      .maybeSingle();
-    if (conversation?.assigned_agent_id) {
+    // A person has this conversation: no bot starts until it is unassigned,
+    // except while the customer still waits for a first reply after a handoff.
+    const waiting = await loadWaiting(db, input);
+    if (waiting === null) {
       return { consumed: false, outcome: "no_match" };
     }
 
@@ -1063,7 +1101,7 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = await loadAllNodes(db, flow.id);
-    return startNewRun(db, flow, input, nodes);
+    return startNewRun(db, flow, input, nodes, waiting ? { waiting } : {});
   } catch (err) {
     console.error(
       "[flows] dispatchInboundToFlows threw:",
@@ -1268,6 +1306,7 @@ async function startNewRun(
   flow: FlowRow,
   input: DispatchInboundInput,
   nodes: Map<string, FlowNodeRow>,
+  vars: Record<string, unknown>,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_contact`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1288,6 +1327,7 @@ async function startNewRun(
       conversation_id: input.conversationId,
       status: "active",
       current_node_key: flow.entry_node_id,
+      vars,
     })
     .select("*")
     .maybeSingle();
