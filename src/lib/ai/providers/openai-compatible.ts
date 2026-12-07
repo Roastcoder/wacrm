@@ -124,6 +124,8 @@ export async function generateOpenAiCompatible(
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
         max_tokens: MAX_OUTPUT_TOKENS,
+        // Small local models can spend every token on thinking and return no text: "none" turns that off.
+        ...(process.env.AI_REASONING_EFFORT && { reasoning_effort: process.env.AI_REASONING_EFFORT }),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

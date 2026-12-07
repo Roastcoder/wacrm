@@ -154,4 +154,29 @@ describe('generateOpenAiCompatible', () => {
 
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
   })
+
+  it('sends reasoning_effort only when it is configured', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ choices: [{ message: { content: 'Hi' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const generate = async () => {
+      await generateOpenAiCompatible({
+        apiKey: 'test-key',
+        model: 'llama3.2',
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'Hi' }],
+        timeoutMs: 1000,
+        baseUrl: 'https://8.8.8.8/v1',
+      })
+      const [, init] = fetchMock.mock.lastCall as unknown as [string, RequestInit]
+      return JSON.parse(String(init.body)).reasoning_effort
+    }
+
+    try {
+      expect(await generate()).toBeUndefined()
+      vi.stubEnv('AI_REASONING_EFFORT', 'none')
+      expect(await generate()).toBe('none')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })
