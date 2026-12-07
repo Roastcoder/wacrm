@@ -1041,6 +1041,17 @@ export async function dispatchInboundToFlows(
       ownedRunId = null;
     }
 
+    // A person has this conversation: no bot starts until it is unassigned. Same rule as the AI auto-reply.
+    const { data: conversation } = await db
+      .from("conversations")
+      .select("assigned_agent_id")
+      .eq("id", input.conversationId)
+      .eq("account_id", input.accountId)
+      .maybeSingle();
+    if (conversation?.assigned_agent_id) {
+      return { consumed: false, outcome: "no_match" };
+    }
+
     // No active run → look for a flow whose entry trigger matches.
     const flow = await findEntryFlow(
       db,

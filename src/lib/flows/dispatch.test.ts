@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
     activeRuns: [] as unknown[],
     flows: [] as unknown[],
     nodes: [] as unknown[],
+    conversations: [] as unknown[],
     inserted: [] as { table: string; row: Record<string, unknown> }[],
     /** Set by the flow_runs INSERT; what its .maybeSingle() returns. */
     insertedRun: null as Record<string, unknown> | null,
@@ -27,6 +28,7 @@ vi.mock("./admin-client", () => {
     if (table === "flow_runs") return h.state.activeRuns;
     if (table === "flows") return h.state.flows;
     if (table === "flow_nodes") return h.state.nodes;
+    if (table === "conversations") return h.state.conversations;
     return [];
   }
 
@@ -154,6 +156,7 @@ beforeEach(() => {
   h.state.activeRuns = [];
   h.state.flows = [];
   h.state.nodes = NODES;
+  h.state.conversations = [];
   h.state.inserted = [];
   h.state.insertedRun = null;
   h.state.rpcCalls = [];
@@ -254,6 +257,20 @@ describe("dispatchInboundToFlows — entry triggers (#490)", () => {
     expect(result.consumed).toBe(true);
     expect(result.flow_run_id).toBe("run-1");
     expect(startedRuns()).toHaveLength(1);
+  });
+
+  it("starts nothing while a person has the conversation", async () => {
+    h.state.flows = [KEYWORD_FLOW];
+    h.state.conversations = [{ assigned_agent_id: "u-1" }];
+
+    const result = await dispatch({
+      kind: "text",
+      text: "order status",
+      meta_message_id: "m1",
+    });
+
+    expect(result.consumed).toBe(false);
+    expect(startedRuns()).toHaveLength(0);
   });
 
   it("leaves a non-matching tap for the automations dispatcher", async () => {
