@@ -667,6 +667,8 @@
         "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración."
       },
       "sendTemplateBtn": "Enviar plantilla",
+      "messageBtn": "Mensaje",
+      "toastChatFailed": "No se pudo abrir el chat",
       "saveChangesBtn": "Guardar cambios",
       "saveCustomFieldsBtn": "Guardar campos personalizados",
       "toastPhoneRequired": "El número de teléfono es obligatorio",

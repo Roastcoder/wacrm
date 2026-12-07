@@ -74,3 +74,14 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 wacrm
   deployment, sending the shared secret in the `x-cron-secret` header
   (`AUTOMATION_CRON_SECRET`, see `.env.local.example`). Both return
   503 until that variable is set.
+
+## Prebuilt image for a WhatsApp Web gateway
+
+`Dockerfile.prebuilt` builds one image that runs on any host: its
+`NEXT_PUBLIC_*` values are placeholders that `docker-entrypoint.sh`
+replaces on start, so set `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as ordinary
+runtime variables. It is built with
+`NEXT_PUBLIC_WHATSAPP_SESSION_WINDOW=off`, for use with
+`META_API_BASE_URL` (see `.env.local.example`), and carries the
+database migrations in `/migrations`.

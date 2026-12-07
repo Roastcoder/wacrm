@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Shared, hoisted state the module mocks close over. Reset per test.
 const h = vi.hoisted(() => ({
@@ -1227,5 +1227,26 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: WHATSAPP_KNOWN_CONTACTS_ONLY', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('stores nothing for a sender who is not a contact', async () => {
+    vi.stubEnv('WHATSAPP_KNOWN_CONTACTS_ONLY', 'true')
+    mockFindExistingContact.mockResolvedValue(null)
+    await runWebhook()
+
+    expect(h.state.contactInserts).toHaveLength(0)
+    expect(h.state.upsertCalls).toHaveLength(0)
+    expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+  })
+
+  it('still stores messages from a contact', async () => {
+    vi.stubEnv('WHATSAPP_KNOWN_CONTACTS_ONLY', 'true')
+    await runWebhook()
+
+    expect(h.state.upsertCalls).toHaveLength(1)
   })
 })
