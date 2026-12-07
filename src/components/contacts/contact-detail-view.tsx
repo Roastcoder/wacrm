@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
@@ -39,9 +40,11 @@ import {
   X,
   DollarSign,
   LayoutTemplate,
+  MessageSquare,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
+import { HAS_SESSION_WINDOW } from '@/lib/whatsapp/session-window';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 
@@ -61,7 +64,8 @@ export function ContactDetailView({
   const t = useTranslations('Contacts.detailView');
   const locale = useLocale();
   const supabase = createClient();
-  const { accountId, defaultCurrency } = useAuth();
+  const router = useRouter();
+  const { user, accountId, defaultCurrency } = useAuth();
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,6 +76,7 @@ export function ContactDetailView({
   // find-or-creates the conversation, so no inbound message is required.
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
 
   // Details tab
   const [editName, setEditName] = useState('');
@@ -380,6 +385,35 @@ export function ContactDetailView({
     }
   }
 
+  // Without a session window the business can simply write first.
+  async function handleOpenChat() {
+    if (!contactId || !accountId || !user) return;
+    setOpeningChat(true);
+    const find = () =>
+      supabase
+        .from('conversations')
+        .select('id')
+        .eq('account_id', accountId)
+        .eq('contact_id', contactId)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+    let { data } = await find();
+    if (!data) {
+      await supabase
+        .from('conversations')
+        .insert({ account_id: accountId, user_id: user.id, contact_id: contactId });
+      // Read it back: an inbound message may have created it first.
+      ({ data } = await find());
+    }
+    setOpeningChat(false);
+    if (!data) {
+      toast.error(t('toastChatFailed'));
+      return;
+    }
+    router.push(`/inbox?c=${data.id}`);
+  }
+
   function getInitials(name?: string | null) {
     if (!name) return '?';
     return name
@@ -447,19 +481,30 @@ export function ContactDetailView({
                 </div>
               </div>
               <div className="mt-3">
-                <Button
-                  size="sm"
-                  onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  {sendingTemplate ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <LayoutTemplate className="size-4" />
-                  )}
-                  {t('sendTemplateBtn')}
-                </Button>
+                {HAS_SESSION_WINDOW ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setTemplatePickerOpen(true)}
+                    disabled={sendingTemplate}
+                    className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    {sendingTemplate ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <LayoutTemplate className="size-4" />
+                    )}
+                    {t('sendTemplateBtn')}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={handleOpenChat} disabled={openingChat}>
+                    {openingChat ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <MessageSquare className="size-4" />
+                    )}
+                    {t('messageBtn')}
+                  </Button>
+                )}
               </div>
             </SheetHeader>
 

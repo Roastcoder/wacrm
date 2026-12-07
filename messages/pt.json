@@ -667,6 +667,8 @@
         "noTagsAvailable": "Nenhuma tag disponível. Crie tags em Configurações."
       },
       "sendTemplateBtn": "Enviar modelo",
+      "messageBtn": "Mensagem",
+      "toastChatFailed": "Não foi possível abrir a conversa",
       "saveChangesBtn": "Salvar alterações",
       "saveCustomFieldsBtn": "Salvar campos personalizados",
       "toastPhoneRequired": "O número de telefone é obrigatório",

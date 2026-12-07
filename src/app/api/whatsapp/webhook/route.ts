@@ -1338,6 +1338,9 @@ async function findOrCreateContact(
     return { contact: existingContact, wasCreated: false }
   }
 
+  // Privacy switch for a personal number: strangers are never stored.
+  if (process.env.WHATSAPP_KNOWN_CONTACTS_ONLY === 'true') return null
+
   // Create new contact. account_id is the tenancy column;
   // user_id is the NOT NULL FK audit column (no inbound message
   // has a single "user who created" it — we attribute to the

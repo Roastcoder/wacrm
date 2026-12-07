@@ -60,6 +60,7 @@ import {
   matchMessageTemplate,
   templateNamesInMessages,
 } from "@/lib/whatsapp/template-message-view";
+import { HAS_SESSION_WINDOW } from "@/lib/whatsapp/session-window";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import {
@@ -293,6 +294,7 @@ export function MessageThread({
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
+    if (!HAS_SESSION_WINDOW) return { expired: false, remaining: "" };
     if (!messages.length) return { expired: false, remaining: "" };
 
     // Find last customer message
@@ -1041,7 +1043,8 @@ export function MessageThread({
           <Badge
             variant="outline"
             className={cn(
-              "ml-1 hidden gap-1 border-border text-[10px] sm:inline-flex sm:ml-2",
+              "ml-1 hidden gap-1 border-border text-[10px] sm:ml-2",
+              HAS_SESSION_WINDOW && "sm:inline-flex",
               sessionInfo.expired ? "text-red-400" : "text-primary"
             )}
           >
