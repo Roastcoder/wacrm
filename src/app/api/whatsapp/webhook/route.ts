@@ -98,6 +98,8 @@ interface WhatsAppMessage {
   button?: { text?: string; payload?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
+  /** Set by a self-hosted gateway when another bot answers this message: save it, but start no bot here. */
+  answered_elsewhere?: boolean
   /**
    * Why Meta could not hand this message over. Set on a `type:
    * 'unsupported'` delivery — a view-once photo, a poll, a disappearing
@@ -807,6 +809,8 @@ async function processMessage(
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+
+  if (message.answered_elsewhere) return
 
   // ============================================================
   // Flow runner dispatch.
