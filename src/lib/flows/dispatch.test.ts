@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     flows: [] as unknown[],
     nodes: [] as unknown[],
     conversations: [] as unknown[],
+    handedOff: [] as unknown[],
     inserted: [] as { table: string; row: Record<string, unknown> }[],
     /** Set by the flow_runs INSERT; what its .maybeSingle() returns. */
     insertedRun: null as Record<string, unknown> | null,
@@ -33,9 +34,13 @@ vi.mock("./admin-client", () => {
   }
 
   function builder(table: string) {
+    let handedOff = false;
     const b: Record<string, unknown> = {
       select: () => b,
-      eq: () => b,
+      eq: (_column: string, value: unknown) => {
+        handedOff ||= value === "handed_off";
+        return b;
+      },
       in: () => b,
       filter: () => b,
       order: () => b,
@@ -67,7 +72,11 @@ vi.mock("./admin-client", () => {
           error: null;
           count: number;
         }) => unknown,
-      ) => resolve({ data: rows(table), error: null, count: 0 }),
+      ) => resolve({
+          data: handedOff ? h.state.handedOff : rows(table),
+          error: null,
+          count: 0,
+        }),
     };
     return b;
   }
@@ -157,6 +166,7 @@ beforeEach(() => {
   h.state.flows = [];
   h.state.nodes = NODES;
   h.state.conversations = [];
+  h.state.handedOff = [];
   h.state.inserted = [];
   h.state.insertedRun = null;
   h.state.rpcCalls = [];
@@ -271,6 +281,23 @@ describe("dispatchInboundToFlows — entry triggers (#490)", () => {
 
     expect(result.consumed).toBe(false);
     expect(startedRuns()).toHaveLength(0);
+  });
+
+  it("starts a flow after a handoff only until a person replies", async () => {
+    const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+    const text = { kind: "text", text: "order status", meta_message_id: "m1" } as const;
+    h.state.flows = [KEYWORD_FLOW];
+    h.state.handedOff = [
+      { current_node_key: "loan_done", ended_at: minutesAgo(10) },
+      { current_node_key: "old_done", ended_at: minutesAgo(60 * 24 * 8) },
+    ];
+
+    h.state.conversations = [{ assigned_agent_id: "u-1", last_reply_at: minutesAgo(5) }];
+    expect((await dispatch(text)).consumed).toBe(false);
+
+    h.state.conversations = [{ assigned_agent_id: "u-1", last_reply_at: null }];
+    expect((await dispatch(text)).consumed).toBe(true);
+    expect(startedRuns()[0].row.vars).toEqual({ waiting: "loan_done" });
   });
 
   it("leaves a non-matching tap for the automations dispatcher", async () => {
