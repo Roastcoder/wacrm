@@ -1230,6 +1230,15 @@ describe('inbound webhook: first_inbound_message fires once', () => {
   })
 })
 
+describe('inbound webhook: answered_elsewhere', () => {
+  it('saves the message but starts no bot', async () => {
+    await runWebhook({ ...TEXT_MESSAGE, answered_elsewhere: true })
+
+    expect(h.state.upsertCalls).toHaveLength(1)
+    expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+  })
+})
+
 describe('inbound webhook: WHATSAPP_KNOWN_CONTACTS_ONLY', () => {
   afterEach(() => vi.unstubAllEnvs())
 
